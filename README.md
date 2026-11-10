@@ -202,4 +202,6 @@ City of Calgary. (n.d.). *Solar energy production* [Data set]. City of Calgary O
 
 Hyndman, R. J., & Athanasopoulos, G. (2021). *Forecasting: Principles and practice* (3rd ed.). OTexts.
 
+Antonanzas, J., Osorio, N., Escobar, R., Urraca, R., Martinez-de-Pison, F. J., & Antonanzas-Torres, F. (2016). Review of photovoltaic power forecasting. Solar Energy, 136, 78–111.
+
 *The dataset citation and additional scholarly references will be finalized during the literature review.*

@@ -5,8 +5,9 @@
 **Project:** Final Group Project – Group 3
 
 ## Team Members
-- Brandon Rodriguez-Andrade
+
 - Bereket Tarekegn
+- Brandon Rodriguez-Andrade
 - Mitchell Capp
 
 ## 1. Project Overview
@@ -99,4 +100,106 @@ Results from ARIMA and ETS will be incorporated as the project progresses.
 The analysis is conducted using:
 
 - **R:** Statistical analysis and forecasting.
+- **RStudio:** Development environment.
+- **Quarto:** Reproducible reports.
+- **GitHub:** Version control and team collaboration.
 
+Primary R packages include:
+
+- `fpp3`
+- `fable`
+- `feasts`
+- `tsibble`
+- `tidyverse`
+- `ggplot2`
+
+## 8. Repository Structure
+
+The following structure is proposed for organizing the project:
+
+```text
+solar-energy-forecasting/
+│
+├── README.md
+│
+├── data/
+│   └── monthly_solar_fire_hall.csv
+│
+├── scripts/
+│   ├── tslm_analysis.R
+│   ├── arima_analysis.R
+│   └── ets_analysis.R
+│
+├── reports/
+│   ├── literature_review.qmd
+│   └── final_report.qmd
+│
+├── figures/
+│
+├── presentation/
+│
+└── references/
+```
+
+Files and folders will be added as the project develops.
+
+## 9. Project Deliverables
+
+### Module 3 – Literature Review
+
+Prepare a literature review discussing solar energy forecasting, relevant time series methods, previous research findings, and research gaps.
+
+### Module 6 – Data Story Presentation
+
+Develop an 8–10-minute narrated presentation explaining the project's findings to a nontechnical audience.
+
+### Module 7 – Final Written Report
+
+Prepare an APA 7-formatted technical report covering:
+
+- Project introduction
+- Problem statement
+- Literature review
+- Exploratory data analysis
+- Data preparation and methodology
+- Forecasting model comparisons
+- Discussion and conclusions
+- References and reproducible analysis code
+
+## 10. Reproducibility
+
+To reproduce the analysis:
+
+1. Install R and RStudio.
+2. Download or clone the project repository.
+3. Install the required R packages.
+4. Load the monthly solar production dataset.
+5. Run the analysis scripts.
+6. Review the generated forecasts and model evaluation results.
+
+Additional setup instructions will be added as the analysis scripts are finalized.
+
+## 11. Project Status
+
+**Current stage:** Module 3 – Literature Review and Model Development
+
+**Completed:**
+- Dataset selection and initial exploration.
+- Training and testing dataset preparation.
+- Manual TSLM modeling.
+- AICc-based TSLM specification comparison.
+- TSLM forecasting accuracy evaluation.
+
+**In progress:**
+- ARIMA and ETS model development.
+- Literature review.
+- Group forecasting comparison.
+- Final technical report preparation.
+
+## 12. References
+
+City of Calgary. (n.d.). *Solar energy production* [Data set]. City of Calgary Open Data.
+
+Hyndman, R. J., & Athanasopoulos, G. (2021). *Forecasting: Principles and practice* (3rd ed.). OTexts.
+
+*The dataset citation and additional scholarly references will be finalized during the literature review.*

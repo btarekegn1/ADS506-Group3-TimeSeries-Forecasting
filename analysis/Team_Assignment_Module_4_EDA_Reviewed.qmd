@@ -1,0 +1,184 @@
+---
+title: "Module 4 Team Assignment: Exploratory Data Analysis and Data Quality Assessment"
+author: "Brandon Rodriguez-Andrade, Bereket Tarekegn, Mitchell Capp"
+format:
+  pdf:
+    toc: false
+    number-sections: true
+    geometry: margin=0.8in
+    fig-width: 7
+    fig-height: 3.5
+    code-overflow: wrap
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+```{r setup}
+library(fpp3)
+library(readr)
+library(knitr)
+library(ggplot2)
+```
+
+# Dataset and preparation
+
+This working draft examines monthly solar electricity production at Calgary Fire Hall Headquarters in Calgary, Alberta, Canada. The group's shared series covers January 2018 through December 2022 (60 months). We use the processed monthly dataset for exploratory analysis and data-quality checks before comparing TSLM, ARIMA, and ETS forecasts. The planned common evaluation period is January–December 2022, with 2018–2021 used for model training.
+
+The processed file contains a date, monthly energy production (`kWh`), and the number of underlying records (`observations`) contributing to each month. The original source contains multiple sites; the project dataset was filtered to Fire Hall Headquarters and aggregated by month. The exact filtering rules, source measurement units, and treatment of duplicate raw records should be checked against the raw-data preparation script before the final report. A lower number of source readings can affect the reliability of a monthly total even when the month is present.
+
+```{r load-data}
+# Run from the GitHub project root, or place the processed CSV alongside this file.
+paths <- c("data/processed/monthly_solar_fire_hall.csv",
+           "data/Processed/monthly_solar_fire_hall.csv",
+           "../data/processed/monthly_solar_fire_hall.csv",
+           "../data/Processed/monthly_solar_fire_hall.csv",
+           "monthly_solar_fire_hall.csv")
+input_path <- paths[file.exists(paths)][1]
+if (is.na(input_path)) stop("Cannot find monthly_solar_fire_hall.csv; update 'paths' to its location.")
+monthly_raw <- read_csv(input_path, show_col_types = FALSE)
+firehall <- monthly_raw |>
+  mutate(Month = yearmonth(Date)) |>
+  select(Month, kWh, observations) |>
+  arrange(Month) |>
+  as_tsibble(index = Month)
+```
+
+# Exploratory data analysis
+
+## Monthly time plot
+
+```{r monthly-plot, fig.cap="Monthly solar electricity production, 2018–2022."}
+firehall |>
+  autoplot(kWh) +
+  labs(title = "Monthly Solar Production: Calgary Fire Hall HQ",
+       x = "Month", y = "Energy produced (kWh)")
+```
+
+The series displays a strong annual cycle: production rises in spring, is generally highest around summer, and falls sharply in winter. Year-to-year differences exist, but a sustained linear increase or decrease is not obvious from this plot alone. This motivates seasonal forecasting models and a separate assessment of trend.
+
+## Seasonal and subseries plots
+
+```{r seasonal-plot, fig.cap="Monthly seasonal profiles by year."}
+firehall |>
+  mutate(Year = factor(year(Month)),
+         MonthName = month(as.Date(Month), label = TRUE)) |>
+  ggplot(aes(x = MonthName, y = kWh, colour = Year, group = Year)) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 1.2) +
+  scale_colour_brewer(palette = "Dark2") +
+  labs(title = "Seasonal Production by Year", x = "Month",
+       y = "Energy produced (kWh)", colour = "Year")
+```
+
+The annual profiles are similar, with low winter output and peaks generally around June–August. Differences between corresponding months across years may reflect weather, equipment conditions, or source-record coverage; the plot alone cannot distinguish these causes.
+
+```{r subseries-plot, fig.cap="Monthly subseries and calendar-month averages."}
+firehall |>
+  gg_subseries(kWh) +
+  labs(title = "Production by Calendar Month", x = "Year",
+       y = "Energy produced (kWh)")
+```
+
+The subseries plot makes the monthly pattern explicit. It also helps identify months whose production differs from the typical value for the same calendar month, rather than labeling normal winter lows as outliers.
+
+## Decomposition and autocorrelation
+
+```{r decomposition, fig.cap="Robust STL decomposition with periodic seasonality."}
+firehall |>
+  model(STL(kWh ~ season(window = "periodic"), robust = TRUE)) |>
+  components() |>
+  autoplot() +
+  labs(title = "STL Decomposition of Monthly Solar Production")
+```
+
+The decomposition separates the strong recurring seasonal component from a smoother trend and irregular remainder. Because only five years are available, the trend should be interpreted cautiously. The robust decomposition is exploratory; it does not establish that unusual months are erroneous.
+
+```{r acf-plot, fig.cap="Autocorrelation through 36 monthly lags."}
+firehall |>
+  ACF(kWh, lag_max = 36) |>
+  autoplot() +
+  labs(title = "Autocorrelation of Monthly Solar Production",
+       x = "Lag (months)")
+```
+
+Positive autocorrelation near 12 and 24 months and negative correlations near half-year lags are consistent with annual seasonality. These patterns support evaluating seasonal ARIMA and ETS models alongside seasonal TSLM.
+
+# Data quality assessment
+
+## Completeness, duplicates, and values
+
+The following checks distinguish **60 rows** from **60 distinct, consecutive months**, and identify missing or nonphysical production values. Results are generated directly from the submitted processed file rather than assumed.
+
+```{r quality-checks}
+expected <- yearmonth(seq(as.Date("2018-01-01"), as.Date("2022-12-01"), by = "month"))
+quality <- tibble(
+  Check = c("Rows", "Distinct months", "Missing expected months",
+            "Duplicate month rows", "Missing kWh", "Missing observations",
+            "Negative kWh", "Nonpositive observation counts"),
+  Result = c(nrow(firehall), n_distinct(firehall$Month),
+             sum(!expected %in% firehall$Month),
+             sum(duplicated(firehall$Month)),
+             sum(is.na(firehall$kWh)), sum(is.na(firehall$observations)),
+             sum(firehall$kWh < 0, na.rm = TRUE),
+             sum(firehall$observations <= 0, na.rm = TRUE))
+)
+kable(quality, caption = "Processed monthly data-quality checks")
+```
+
+```{r missing-months}
+missing_months <- expected[!expected %in% firehall$Month]
+if (length(missing_months)) {
+  cat("Missing months:", paste(as.character(missing_months), collapse = ", "))
+} else {
+  cat("No missing calendar months in the requested 2018–2022 period.")
+}
+```
+
+These checks apply to the **processed monthly table**. They do not independently verify missing or duplicated source-level measurements. That requires the raw dataset or preprocessing script.
+
+## Source-reading coverage
+
+```{r observation-plot, fig.cap="Underlying record counts by month; two especially low-count months are highlighted."}
+firehall |>
+  mutate(flag = Month %in% yearmonth(c("2022 Jan", "2021 Feb"))) |>
+  ggplot(aes(x = as.Date(Month), y = observations)) +
+  geom_line(colour = "grey50") +
+  geom_point(aes(colour = flag), size = 1.8) +
+  geom_text(data = function(d) filter(d, flag),
+            aes(label = format(Month)), vjust = -0.9, size = 3) +
+  scale_colour_manual(values = c(`FALSE` = "grey40", `TRUE` = "red3"), guide = "none") +
+  labs(title = "Source Readings Recorded per Month",
+       subtitle = "February 2021 and January 2022 warrant source-data review",
+       x = "Month", y = "Number of source readings")
+```
+
+The original EDA identifies **February 2021 and January 2022** as months with unusually low record counts. This is a significant data-quality flag: a low monthly total could represent reduced production, incomplete measurement coverage, or both. The count plot does not establish which explanation is correct. The team should inspect raw timestamps, expected recording frequency, and site operational notes before imputing, excluding, or adjusting these months. The label "source readings" is used here because the actual sampling frequency must be confirmed from the raw data.
+
+```{r low-coverage-table}
+firehall |>
+  filter(Month %in% yearmonth(c("2021 Feb", "2022 Jan"))) |>
+  as_tibble() |>
+  kable(digits = 2, caption = "Months flagged for source-reading coverage review")
+```
+
+## Potential outliers
+
+A seasonally low winter month is not automatically an outlier. We will compare each observation with the same calendar month in other years and examine STL remainders for unusual deviations. The two low-count months deserve special attention before treating their production values as valid indicators of system performance. No observations are removed in this working draft.
+
+# Preprocessing and transformation decisions
+
+The shared analysis uses monthly kWh totals, a consistent calendar-month index, and the same training/test split for all model families. The group should document the original raw field names, unit conversion (if any), monthly aggregation rule, timezone handling, and any source-level missing-data treatment in the final methodology.
+
+The strong annual cycle makes seasonal adjustment important. Seasonal TSLM explicitly includes month-of-year effects and does not require differencing as a prerequisite. ARIMA may require seasonal and/or ordinary differencing depending on diagnostics and model selection; ETS can model seasonality within its components. Smoothing is not applied to the shared series because it could suppress genuine monthly variability. For Bereket's seasonal TSLM, a residual-versus-fitted diagnostic did not establish a clear need to transform the kWh scale; this choice does not preclude teammates from testing transformations for ARIMA or ETS. Model choices and any transformations will be evaluated on comparable holdout forecasts rather than assumed beneficial.
+
+# Preliminary findings and next checks
+
+The EDA supports a strong seasonal signal and no obvious persistent linear trend. The main unresolved data-quality issue is uneven source-reading coverage, particularly February 2021 and January 2022. Before final model comparison, the team should verify raw-record completeness, confirm aggregation units and rules, and document whether the flagged months require correction or sensitivity analysis. The final report will connect these checks to the shared forecasting methodology and compare TSLM, ARIMA, and ETS on the same 2022 test period.
+
+# Reference
+
+Hyndman, R. J., & Athanasopoulos, G. (2021). *Forecasting: Principles and practice* (3rd ed.). OTexts.
+
+*Dataset citation and source URL should be verified against the original City of Calgary download before final submission.*

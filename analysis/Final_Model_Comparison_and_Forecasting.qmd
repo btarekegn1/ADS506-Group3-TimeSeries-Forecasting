@@ -1,0 +1,168 @@
+---
+title: "Solar Energy Production: Final Model Comparison and Forecasting"
+author: "ADS-506 | Group 3 | University of San Diego"
+format:
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+execute:
+  echo: true
+  message: false
+  warning: true
+---
+
+# Purpose
+
+Forecast monthly solar energy production at Calgary Fire Hall HQ using the shared 2018–2022 series. Compare four methods on the same 2022 holdout, then refit the selected method using all available months to forecast 2023. The forecast is a historical forecasting exercise, not a current-year operational forecast.
+
+```{r}
+#| label: setup
+# If needed, run install.packages("fpp3") in the RStudio Console first.
+library(fpp3)
+library(knitr)
+paths <- c("data/processed/monthly_solar_fire_hall.csv",
+           "../data/processed/monthly_solar_fire_hall.csv",
+           "monthly_solar_fire_hall.csv")
+input_path <- paths[file.exists(paths)][1]
+if (is.na(input_path)) stop("Place this QMD in the extracted repository root or analysis folder, or put the CSV beside it.")
+raw <- readr::read_csv(input_path, show_col_types = FALSE)
+stopifnot(all(c("Date", "kWh", "observations") %in% names(raw)))
+firehall <- raw |>
+  transmute(Month = yearmonth(Date), kWh, observations) |>
+  arrange(Month) |>
+  as_tsibble(index = Month)
+expected <- yearmonth(seq(as.Date("2018-01-01"), as.Date("2022-12-01"), by = "month"))
+stopifnot(nrow(firehall) == 60, all(firehall$Month == expected),
+          all(is.finite(firehall$kWh)), all(firehall$kWh > 0))
+out <- "forecast_outputs"
+dir.create(out, showWarnings = FALSE)
+```
+
+# Historical production and data quality
+
+```{r}
+#| label: historical
+p_history <- autoplot(firehall, kWh) +
+  labs(title = "Solar production follows a strong annual cycle", x = NULL, y = "Monthly production (kWh)") + theme_minimal()
+p_history
+ggsave(file.path(out, "01_historical.png"), p_history, width = 10, height = 5, dpi = 300)
+seasonal <- firehall |> as_tibble() |>
+  mutate(Calendar_month = factor(format(as.Date(Month), "%b"), levels = month.abb)) |>
+  group_by(Calendar_month) |> summarise(Mean_kWh = mean(kWh), .groups = "drop")
+p_season <- ggplot(seasonal, aes(Calendar_month, Mean_kWh)) + geom_col(fill = "#287C80") +
+  labs(title = "Average production by calendar month", x = NULL, y = "Average kWh (2018–2022)") + theme_minimal()
+p_season
+ggsave(file.path(out, "02_seasonality.png"), p_season, width = 10, height = 5, dpi = 300)
+annual <- firehall |> as_tibble() |> mutate(Year = format(as.Date(Month), "%Y")) |>
+  group_by(Year) |> summarise(Total_kWh = sum(kWh), .groups = "drop")
+kable(annual, digits = 2)
+readr::write_csv(annual, file.path(out, "annual_production.csv"))
+```
+
+```{r}
+#| label: coverage
+coverage <- firehall |> as_tibble() |>
+  mutate(Flag = Month %in% yearmonth(c("2021 Feb", "2022 Jan")))
+p_coverage <- ggplot(coverage, aes(as.Date(Month), observations)) +
+  geom_line(colour = "grey50") + geom_point(aes(colour = Flag)) +
+  scale_colour_manual(values = c("FALSE" = "grey40", "TRUE" = "#B84B36"), guide = "none") +
+  labs(title = "Source-reading coverage varies across months", x = NULL, y = "Source records") + theme_minimal()
+p_coverage
+ggsave(file.path(out, "03_coverage.png"), p_coverage, width = 10, height = 5, dpi = 300)
+kable(filter(coverage, Flag), digits = 2)
+```
+
+February 2021 and January 2022 were flagged in the Module 4 EDA. Record counts do not establish whether low production is caused by missing measurements or actual operating conditions. Retain all monthly totals for comparability; report a sensitivity check excluding January 2022 from scoring only.
+
+# Common validation design
+
+```{r}
+#| label: models
+train <- firehall |> filter(Month < yearmonth("2022 Jan"))
+test <- firehall |> filter(Month >= yearmonth("2022 Jan"))
+stopifnot(nrow(train) == 48, nrow(test) == 12)
+fit_models <- function(data) {
+  data |> model(
+    TSLM = TSLM(kWh ~ season()),
+    ETS = ETS(kWh),
+    ARIMA = ARIMA(kWh),
+    SNAIVE = SNAIVE(kWh ~ lag("year"))
+  )
+}
+fit <- fit_models(train)
+report(fit |> select(TSLM))
+report(fit |> select(ETS))
+report(fit |> select(ARIMA))
+validation <- forecast(fit, h = 12)
+```
+
+TSLM uses calendar-month effects, ETS estimates level, trend and seasonal components as appropriate, ARIMA models time dependence, and seasonal naive repeats the corresponding prior-year observation. ETS and ARIMA are independently fitted here; these are not represented as previously submitted teammate results.
+
+```{r}
+#| label: accuracy
+pred <- validation |> as_tibble() |> select(.model, Month, .mean) |>
+  left_join(test |> as_tibble() |> select(Month, kWh), by = "Month")
+stopifnot(nrow(pred) == 48, all(is.finite(pred$.mean)))
+score <- function(x) {
+  x |> group_by(.model) |> summarise(
+    RMSE = sqrt(mean((kWh - .mean)^2)),
+    MAE = mean(abs(kWh - .mean)),
+    MAPE = 100 * mean(abs((kWh - .mean) / kWh)),
+    N = n(), .groups = "drop") |> arrange(RMSE, MAE, .model)
+}
+accuracy_table <- score(pred)
+kable(accuracy_table, digits = 2, caption = "2022 holdout accuracy (lower is better)")
+readr::write_csv(accuracy_table, file.path(out, "model_accuracy.csv"))
+readr::write_csv(pred, file.path(out, "validation_predictions.csv"))
+best <- accuracy_table$.model[1]
+cat("Selected model by lowest holdout RMSE:", best)
+p_accuracy <- ggplot(accuracy_table, aes(reorder(.model, RMSE), RMSE, fill = .model == best)) +
+  geom_col() + coord_flip() + scale_fill_manual(values = c("FALSE" = "grey65", "TRUE" = "#287C80"), guide = "none") +
+  labs(title = "2022 forecast accuracy", x = NULL, y = "RMSE (kWh; lower is better)") + theme_minimal()
+p_accuracy
+ggsave(file.path(out, "04_model_accuracy.png"), p_accuracy, width = 9, height = 5, dpi = 300)
+p_validation <- ggplot(pred, aes(as.Date(Month))) + geom_line(aes(y = kWh, colour = "Actual"), linewidth = 1) +
+  geom_line(aes(y = .mean, colour = "Forecast"), linewidth = 0.8) + facet_wrap(vars(.model), ncol = 2) +
+  labs(title = "Forecasts versus recorded production in 2022", x = NULL, y = "kWh", colour = NULL) + theme_minimal()
+p_validation
+ggsave(file.path(out, "05_validation.png"), p_validation, width = 10, height = 6, dpi = 300)
+sensitivity <- score(filter(pred, Month != yearmonth("2022 Jan")))
+kable(sensitivity, digits = 2, caption = "Sensitivity: January 2022 excluded from scoring only")
+readr::write_csv(sensitivity, file.path(out, "sensitivity_accuracy.csv"))
+```
+
+RMSE is the primary selection criterion because larger absolute production errors matter for energy planning. MAE and MAPE provide complementary perspectives; low winter production can inflate percentage errors. The sensitivity comparison is not used to change the primary selection after seeing the test results.
+
+# Final 2023 forecast
+
+```{r}
+#| label: final-forecast
+full_fit <- fit_models(firehall)
+selected_fit <- full_fit |> select(all_of(best))
+report(selected_fit)
+future <- forecast(selected_fit, h = 12)
+p_future <- autoplot(future, firehall, level = c(80, 95)) +
+  labs(title = paste("2023 solar production forecast:", best), x = NULL, y = "Monthly production (kWh)") + theme_minimal()
+p_future
+ggsave(file.path(out, "06_final_forecast.png"), p_future, width = 10, height = 5, dpi = 300)
+intervals <- future |> hilo(level = c(80, 95)) |> unpack_hilo(c(`80%`, `95%`)) |> as_tibble()
+forecast_table <- intervals |> select(Month, .model, .mean, `80%_lower`, `80%_upper`, `95%_lower`, `95%_upper`)
+kable(forecast_table, digits = 2)
+readr::write_csv(forecast_table, file.path(out, "forecast_2023.csv"))
+cat("Total forecast point estimates for 2023 (kWh):", round(sum(forecast_table$.mean), 2))
+```
+
+Prediction intervals express model-based uncertainty and are not guarantees. Negative lower limits, if present, reflect the statistical model rather than physically possible negative solar generation. Monthly interval bounds should not be summed to obtain an annual prediction interval.
+
+# Business implications and limitations
+
+Use the seasonal forecast to inform electricity purchasing and budgeting, with higher expected solar generation in summer and lower generation in winter. Compare recorded production with forecast ranges to identify months requiring investigation, but verify measurement coverage and operational conditions before interpreting deviations as equipment faults. Only five years of history are available, and the models do not explicitly incorporate weather, snow cover, equipment changes or electricity prices. Confirm the source data and model outputs with the team before final presentation.
+
+# References and disclosure
+
+Hyndman, R. J., & Athanasopoulos, G. (2021). *Forecasting: Principles and Practice* (3rd ed.). OTexts. https://otexts.com/fpp3/
+
+Group 3 shared processed dataset, `data/processed/monthly_solar_fire_hall.csv`, and Module 4 reviewed EDA. Verify the original City of Calgary dataset citation for the final submission.
+
+

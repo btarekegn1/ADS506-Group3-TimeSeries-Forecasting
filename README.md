@@ -1,207 +1,249 @@
+
 # Solar Energy Production Forecasting Using Time Series Analysis
 
 **University of San Diego**  
 **Course:** ADS-506 – Applied Time Series Analysis  
-**Project:** Final Group Project – Group 3
+**Project:** Final Team Project – Group 3  
+**Term:** Fall 2026
 
 ## Team Members
 
-- Bereket Tarekegn
 - Brandon Rodriguez-Andrade
+- Bereket Tarekegn
 - Mitchell Capp
 
 ## 1. Project Overview
 
-This project analyzes historical solar electricity production at Calgary Fire Hall Headquarters in Calgary, Alberta, Canada, using time series forecasting techniques.
+This project investigates solar energy production at Calgary Fire Hall Headquarters using historical electricity generation data from 2018 to 2022.
 
-The primary objective is to identify seasonal production patterns, develop forecasting models, and compare their predictive accuracy to determine which approach is most effective for forecasting monthly solar electricity generation.
+The primary objective is to develop and evaluate time series forecasting models that accurately capture seasonal production patterns and support municipal energy planning, electricity purchasing, budgeting, and operational decision-making.
 
-The project is completed as part of the University of San Diego's ADS-506 Applied Time Series Analysis course.
+The project integrates exploratory data analysis, statistical modeling, forecast validation, model comparison, and data storytelling.
 
-## 2. Dataset Description
+## 2. Business Problem
 
-The dataset contains monthly solar electricity production records from January 2018 through December 2022.
+Solar energy production varies significantly throughout the year due to seasonal changes in daylight hours and environmental conditions.
+
+Without reliable forecasts, facility managers may face challenges in:
+
+- Anticipating monthly solar electricity generation.
+- Estimating future grid electricity requirements.
+- Developing accurate energy budgets.
+- Identifying unusual production patterns.
+- Distinguishing monitoring issues from actual production declines.
+
+This project addresses these challenges by developing a statistically validated forecasting approach.
+
+## 3. Dataset
+
+The dataset was obtained from the City of Calgary Open Data Portal and processed to focus on Calgary Fire Hall Headquarters.
 
 | Attribute | Description |
 |---|---|
-| Location | Calgary Fire Hall Headquarters, Canada |
-| Time Period | January 2018 – December 2022 |
+| Location | Calgary Fire Hall Headquarters |
+| Historical period | January 2018 – December 2022 |
 | Frequency | Monthly |
-| Observations | 60 |
-| Target Variable | Electricity Production (kWh) |
-| Data Source | City of Calgary Open Data |
+| Total observations | 60 months |
+| Target variable | Solar electricity production |
+| Unit of measurement | Kilowatt-hours (kWh) |
+| Training period | January 2018 – December 2021 |
+| Validation period | January 2022 – December 2022 |
+| Forecast period | January 2023 – December 2023 |
 
-The dataset demonstrates recurring seasonal patterns, with higher solar electricity production during summer months and lower production during winter.
+### Data Preparation
 
-**Dataset source:** City of Calgary Open Data Portal.
+- Filtered records for Calgary Fire Hall Headquarters.
+- Aggregated electricity production into monthly observations.
+- Evaluated missing and incomplete monitoring records.
+- Examined seasonal patterns and historical trends.
+- Converted the processed dataset into a time series structure.
 
-## 3. Project Objectives
+The processed dataset is available at:
 
-1. Explore historical trends and seasonal patterns in solar electricity production.
-2. Prepare monthly time series data for forecasting.
-3. Develop and evaluate multiple forecasting models.
-4. Compare model performance using consistent evaluation metrics.
-5. Identify the most suitable forecasting approach for the dataset.
-6. Communicate findings through a technical report and an executive presentation.
+`data/processed/monthly_solar_fire_hall.csv`
 
-## 4. Forecasting Methodologies
+## 4. Exploratory Data Analysis
 
-The project evaluates three time series forecasting approaches.
+Exploratory analysis identified strong annual seasonality in solar energy production.
 
-### Time Series Linear Regression (TSLM)
+Key observations include:
 
-TSLM models electricity production using regression-based trend and seasonal components.
+- Higher electricity generation during summer months.
+- Lower electricity generation during winter months.
+- July generally represents the strongest production period.
+- December is among the lowest production months.
+- Historical annual recorded production ranges from approximately 17,849 to 19,166 kWh.
 
-The analysis compares:
+Incomplete monitoring records, particularly in January 2022 and February 2021, were identified as potential data-quality concerns.
 
-- A manually specified trend-and-seasonal model.
-- A seasonal-only model selected by comparing candidate specifications using AICc.
+## 5. Forecasting Methodology
 
-### ARIMA
+Four forecasting approaches were evaluated:
 
-Autoregressive Integrated Moving Average (ARIMA) models capture autocorrelation patterns, differencing requirements, and seasonal relationships.
+| Model | Description |
+|---|---|
+| Seasonal Naive | Uses the corresponding month from the previous year as a benchmark. |
+| TSLM | Time series linear regression capturing seasonal patterns. |
+| ETS | Exponential smoothing incorporating time series components. |
+| ARIMA | Autoregressive integrated moving average modeling temporal and seasonal relationships. |
 
-The ARIMA analysis will compare manually specified and automatically selected model specifications.
+The analytical workflow included:
 
-### Exponential Smoothing (ETS)
+1. Data preparation and exploratory analysis.
+2. Seasonality and trend assessment.
+3. Model specification and estimation.
+4. Transformation assessment.
+5. Residual diagnostics.
+6. Time series cross-validation.
+7. Holdout forecast evaluation.
+8. Model selection and final forecasting.
 
-ETS models forecast electricity production using combinations of error, trend, and seasonal components.
+## 6. Model Evaluation
 
-The ETS analysis will evaluate model performance against the same testing dataset.
+The first 48 monthly observations were used for model training, while the remaining 12 observations were reserved for out-of-sample validation.
 
-## 5. Training and Testing Strategy
+Forecast accuracy was evaluated using:
 
-To evaluate forecasting accuracy, the dataset is divided chronologically.
+- Root Mean Squared Error (RMSE)
+- Mean Absolute Error (MAE)
+- Mean Absolute Percentage Error (MAPE)
 
-| Dataset | Period | Observations |
-|---|---|---:|
-| Training | January 2018 – December 2021 | 48 |
-| Testing | January 2022 – December 2022 | 12 |
+RMSE was prioritized for final model selection because it places greater emphasis on larger forecasting errors.
 
-All forecasting approaches will use the same testing period to support consistent model comparisons.
+### Key Validation Results
 
-## 6. Preliminary TSLM Results
+| Model | RMSE (kWh) |
+|---|---:|
+| ARIMA | 192.32 |
+| TSLM | 201.03 |
+| Seasonal Naive | 273.66 |
 
-The initial TSLM analysis produced the following results.
+ARIMA achieved the lowest RMSE, representing approximately a 29.7% improvement over the seasonal naive benchmark.
 
-| Model | RMSE | MAE | MAPE |
-|---|---:|---:|---:|
-| Manual TSLM | 233.96 | 187.22 | 41.76% |
-| Seasonal TSLM | **201.03** | **167.72** | **28.82%** |
+TSLM achieved the lowest MAE, while ETS achieved the lowest percentage error. These results demonstrate that model performance depends on the selected evaluation metric.
 
-The seasonal-only model achieved lower forecasting errors across all three metrics.
+### Sensitivity Analysis
 
-These findings suggest that monthly seasonality is an important predictor of solar electricity production for this dataset.
+An additional evaluation was conducted by excluding January 2022 from validation scoring due to incomplete monitoring records.
 
-Results from ARIMA and ETS will be incorporated as the project progresses.
+| Model | Adjusted RMSE (kWh) |
+|---|---:|
+| ARIMA | 194.50 |
+| TSLM | 202.40 |
 
-## 7. Tools and Technologies
+ARIMA remained the preferred model based on RMSE, supporting the final model selection.
 
-The analysis is conducted using:
+## 7. Final Forecast
 
-- **R:** Statistical analysis and forecasting.
-- **RStudio:** Development environment.
-- **Quarto:** Reproducible reports.
-- **GitHub:** Version control and team collaboration.
+The selected ARIMA model was refitted using all 60 monthly observations to generate a 12-month forecast for 2023.
 
-Primary R packages include:
+| Forecast Indicator | Estimated Production |
+|---|---:|
+| Annual production | 18,738 kWh |
+| July production | 2,668 kWh |
+| December production | 139 kWh |
+| Forecast horizon | 12 months |
+| Prediction intervals | 80% and 95% |
 
-- `fpp3`
-- `fable`
-- `feasts`
-- `tsibble`
-- `tidyverse`
-- `ggplot2`
+The forecast indicates continued strong seasonality, with estimated July production approximately 19 times higher than December production.
 
-## 8. Repository Structure
+Prediction intervals communicate the uncertainty associated with future monthly electricity generation.
 
-The following structure is proposed for organizing the project:
+The 2023 forecast represents a retrospective forecasting exercise based on historical data available through December 2022.
 
-```text
-solar-energy-forecasting/
-│
-├── README.md
-│
-├── data/
-│   └── monthly_solar_fire_hall.csv
-│
-├── scripts/
-│   ├── tslm_analysis.R
-│   ├── arima_analysis.R
-│   └── ets_analysis.R
-│
-├── reports/
-│   ├── literature_review.qmd
-│   └── final_report.qmd
-│
-├── figures/
-│
-├── presentation/
-│
-└── references/
-```
+## 8. Business Recommendations
 
-Files and folders will be added as the project develops.
+Based on the forecasting results, the following recommendations are proposed:
 
-## 9. Project Deliverables
+- Incorporate monthly solar production forecasts into energy budgeting.
+- Combine forecasted solar generation with facility electricity demand and tariff information.
+- Use forecast ranges as a baseline for identifying unusual production patterns.
+- Improve monitoring completeness and data-quality controls.
+- Update forecasting models as new observations become available.
+- Evaluate the applicability of this methodology to other municipal solar installations.
 
-### Module 3 – Literature Review
+## 9. Limitations
 
-Prepare a literature review discussing solar energy forecasting, relevant time series methods, previous research findings, and research gaps.
+- The analysis focuses on a single municipal facility.
+- Only five years of historical observations were available.
+- Final holdout validation covers one year.
+- Incomplete monitoring records may affect recorded production totals.
+- Weather, snow accumulation, and equipment conditions were not explicitly modeled.
+- Statistical prediction intervals may include negative lower bounds, although physical electricity production cannot be negative.
 
-### Module 6 – Data Story Presentation
+Additional historical data and external explanatory variables could improve future forecasting applications.
 
-Develop an 8–10-minute narrated presentation explaining the project's findings to a nontechnical audience.
+## 10. Technologies and Tools
 
-### Module 7 – Final Written Report
+- R
+- RStudio
+- Quarto
+- Git and GitHub
+- Microsoft PowerPoint
 
-Prepare an APA 7-formatted technical report covering:
+### R Packages
 
-- Project introduction
-- Problem statement
-- Literature review
-- Exploratory data analysis
-- Data preparation and methodology
-- Forecasting model comparisons
-- Discussion and conclusions
-- References and reproducible analysis code
+- tidyverse
+- fpp3
+- tsibble
+- fable
+- feasts
+- ggplot2
+- lubridate
+- knitr
 
-## 10. Reproducibility
+## 11. Reproducing the Analysis
 
-To reproduce the analysis:
-
-1. Install R and RStudio.
-2. Download or clone the project repository.
+1. Clone or download this repository.
+2. Open the repository in RStudio.
 3. Install the required R packages.
-4. Load the monthly solar production dataset.
-5. Run the analysis scripts.
-6. Review the generated forecasts and model evaluation results.
 
-Additional setup instructions will be added as the analysis scripts are finalized.
+    install.packages(c("tidyverse", "fpp3", "lubridate", "knitr"))
 
-## 11. Project Status
+4. Verify that the processed dataset is available in the data directory.
+5. Open the final forecasting Quarto (.qmd) document.
+6. Execute the analysis and render the document using Quarto.
+7. Review the generated visualizations, model diagnostics, accuracy metrics, and forecast outputs.
 
-**Current stage:** Module 3 – Literature Review and Model Development
+## 12. Final Project Deliverables
 
-**Completed:**
-- Dataset selection and initial exploration.
-- Training and testing dataset preparation.
-- Manual TSLM modeling.
-- AICc-based TSLM specification comparison.
-- TSLM forecasting accuracy evaluation.
+- Historical and processed datasets
+- Exploratory data analysis
+- Individual forecasting model analyses
+- Consolidated forecasting analysis
+- Model evaluation and final forecast
+- Final data story presentation
+- Final written technical report
 
-**In progress:**
-- ARIMA and ETS model development.
-- Literature review.
-- Group forecasting comparison.
-- Final technical report preparation.
+## 13. Conclusion
 
-## 12. References
+This project demonstrates the practical application of time series forecasting to municipal solar energy production.
 
-City of Calgary. (n.d.). *Solar energy production* [Data set]. City of Calgary Open Data.
+Among the evaluated forecasting approaches, ARIMA achieved the lowest validation RMSE and reduced forecasting error by approximately 30% compared with the seasonal naive benchmark.
 
-Hyndman, R. J., & Athanasopoulos, G. (2021). *Forecasting: Principles and practice* (3rd ed.). OTexts.
+The results highlight the importance of understanding seasonality, evaluating data quality, validating model performance, and communicating forecast uncertainty.
 
-Antonanzas, J., Osorio, N., Escobar, R., Urraca, R., Martinez-de-Pison, F. J., & Antonanzas-Torres, F. (2016). Review of photovoltaic power forecasting. Solar Energy, 136, 78–111.
+A statistically validated forecasting approach can provide a valuable foundation for energy planning, operational monitoring, and informed decision-making.
 
-*The dataset citation and additional scholarly references will be finalized during the literature review.*
+## 14. References
+
+- City of Calgary Open Data Portal.  
+  https://data.calgary.ca/
+
+- Hyndman, R. J., & Athanasopoulos, G. (2021).  
+  Forecasting: Principles and Practice (3rd ed.).  
+  https://otexts.com/fpp3/
+
+- R Project for Statistical Computing.  
+  https://www.r-project.org/
+
+- Quarto.  
+  https://quarto.org/
+
+## Acknowledgments
+
+This project was completed as part of the Master of Science in Applied Data Science program at the University of San Diego under the instruction of Professor Dave Hurst.
+
+---
+
+**University of San Diego | ADS-506 | Group 3 | 2026**
